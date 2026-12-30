@@ -1117,4 +1117,19 @@ abstract final class Pref {
 
   static bool get showImageViewProgress =>
       _setting.get(SettingBoxKey.showImageViewProgress, defaultValue: true);
+
+  static bool get enableAutoCache =>
+      _setting.get(SettingBoxKey.enableAutoCache, defaultValue: true);
+
+  static int get autoCachePlayCount =>
+      _setting.get(SettingBoxKey.autoCachePlayCount, defaultValue: 3);
+
+  static int get autoCacheMaxDurationMin =>
+      _setting.get(SettingBoxKey.autoCacheMaxDurationMin, defaultValue: 10);
+
+  static int get autoCacheMaxSizeGb =>
+      _setting.get(SettingBoxKey.autoCacheMaxSizeGb, defaultValue: 5);
+
+  static bool get shortVideoPlayFromStart =>
+      _setting.get(SettingBoxKey.shortVideoPlayFromStart, defaultValue: true);
 }

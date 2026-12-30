@@ -51,6 +51,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/services/auto_cache_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
@@ -105,6 +106,7 @@ class VideoDetailController extends GetxController
   late bool isPlayAll;
   late SourceType sourceType;
   late BiliDownloadEntryInfo entry;
+  BiliDownloadEntryInfo? _autoCacheEntry;
   @override
   late bool isFileSource;
   late bool _mediaDesc = false;
@@ -335,7 +337,12 @@ class VideoDetailController extends GetxController
       width: entry.ep?.width ?? entry.pageData?.width ?? 1,
       height: entry.ep?.height ?? entry.pageData?.height ?? 1,
     );
-    if (watchProgress.get(cid.value.toString()) case final int progress?) {
+    final maxDurationMs = Pref.autoCacheMaxDurationMin * 60 * 1000;
+    if (Pref.shortVideoPlayFromStart &&
+        entry.totalTimeMilli > 0 &&
+        entry.totalTimeMilli < maxDurationMs) {
+      defaultST = Duration.zero;
+    } else if (watchProgress.get(cid.value.toString()) case final int progress?) {
       if (progress >= entry.totalTimeMilli - 400) {
         defaultST = Duration.zero;
       } else {
@@ -676,6 +683,7 @@ class VideoDetailController extends GetxController
   void updatePlayer() {
     final currentVideoQa = this.currentVideoQa.value;
     if (currentVideoQa == null) return;
+    _autoCacheEntry = null;
     _autoPlay.value = true;
     playedTime = plPlayerController.videoPlayerController?.state.position;
     plPlayerController
@@ -725,6 +733,8 @@ class VideoDetailController extends GetxController
     await plPlayerController.setDataSource(
       isFileSource
           ? FileSource.fromEntry(entry)
+          : _autoCacheEntry != null
+          ? FileSource.fromEntry(_autoCacheEntry!)
           : NetworkSource(videoSource: videoUrl!, audioSource: audioUrl),
       seekTo: seek,
       duration: data.timeLength == null
@@ -830,6 +840,41 @@ class VideoDetailController extends GetxController
 
   @pragma('vm:prefer-inline')
   Future<void> _queryVideoUrl(bool fromReset, bool autoFullScreenFlag) async {
+    if (!fromReset && Pref.enableAutoCache) {
+      final cached = await Get.find<AutoCacheService>().getCompletedEntry(
+        cid.value,
+      );
+      if (cached != null) {
+        _autoCacheEntry = cached;
+        final progress = args.remove('progress');
+        final maxDurationMs = Pref.autoCacheMaxDurationMin * 60 * 1000;
+        if (progress != null) {
+          defaultST = Duration(milliseconds: progress);
+        } else if (Pref.shortVideoPlayFromStart &&
+            cached.totalTimeMilli > 0 &&
+            cached.totalTimeMilli < maxDurationMs) {
+          defaultST = Duration.zero;
+        } else {
+          defaultST = Duration.zero;
+        }
+        volume = cached.volume;
+        firstVideo = VideoItem(
+          id: cached.preferedVideoQuality,
+          quality: VideoQuality.fromCode(cached.preferedVideoQuality),
+          width: cached.pageData?.width ?? 1,
+          height: cached.pageData?.height ?? 1,
+        );
+        currentVideoQa.value = firstVideo.quality;
+        if (cached.preferedAudioQuality case final aq?) {
+          currentAudioQa = AudioQuality.fromCode(aq);
+        }
+        data = PlayUrlModel(timeLength: cached.totalTimeMilli);
+        _setVideoHeight();
+        await initPlayerIfNeeded(autoFullScreenFlag);
+        return;
+      }
+    }
+    _autoCacheEntry = null;
     if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
       querySponsorBlock(bvid: bvid, cid: cid.value);
     }
@@ -860,8 +905,15 @@ class VideoDetailController extends GetxController
 
       if (!fromReset) {
         final progress = args.remove('progress');
+        final maxDurationMs = Pref.autoCacheMaxDurationMin * 60 * 1000;
+        final isShort =
+            data.timeLength != null &&
+            data.timeLength! > 0 &&
+            data.timeLength! < maxDurationMs;
         if (progress != null) {
           defaultST = Duration(milliseconds: progress);
+        } else if (Pref.shortVideoPlayFromStart && isShort) {
+          defaultST = Duration.zero;
         } else {
           defaultST = Duration(milliseconds: data.lastPlayTime);
         }
@@ -912,6 +964,24 @@ class VideoDetailController extends GetxController
           _setVideoHeight();
           currentDecodeFormats = VideoDecodeFormatType.AVC;
           currentVideoQa.value = videoQuality;
+          if (!fromReset && videoUrl != null) {
+            unawaited(
+              Get.find<AutoCacheService>().recordPlayAndMaybeCache(
+                cid: cid.value,
+                aid: aid,
+                bvid: bvid,
+                title: args['title'] as String? ?? bvid,
+                cover: cover.value,
+                durationMs: data.timeLength ?? 0,
+                videoQuality: videoQuality.code,
+                audioQuality: null,
+                width: firstVideo.width ?? 0,
+                height: firstVideo.height ?? 0,
+                videoUrl: videoUrl!,
+                audioUrl: audioUrl,
+              ),
+            );
+          }
           await initPlayerIfNeeded(autoFullScreenFlag);
           return;
         } else {
@@ -964,6 +1034,24 @@ class VideoDetailController extends GetxController
         currentAudioQa = AudioQuality.fromCode(firstAudio.id);
       } else {
         audioUrl = '';
+      }
+      if (!fromReset && videoUrl != null) {
+        unawaited(
+          Get.find<AutoCacheService>().recordPlayAndMaybeCache(
+            cid: cid.value,
+            aid: aid,
+            bvid: bvid,
+            title: args['title'] as String? ?? bvid,
+            cover: cover.value,
+            durationMs: data.timeLength ?? 0,
+            videoQuality: targetQuality,
+            audioQuality: firstAudio?.id,
+            width: firstVideo.width ?? 0,
+            height: firstVideo.height ?? 0,
+            videoUrl: videoUrl!,
+            audioUrl: audioUrl,
+          ),
+        );
       }
       await initPlayerIfNeeded(autoFullScreenFlag);
     } else {
@@ -1267,6 +1355,7 @@ class VideoDetailController extends GetxController
 
     playedTime = null;
     defaultST = null;
+    _autoCacheEntry = null;
     videoUrl = null;
     audioUrl = null;
 

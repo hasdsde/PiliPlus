@@ -260,7 +260,12 @@ abstract final class SettingBoxKey {
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
       appFont = 'appFont',
-      foldDepth = 'foldDepth';
+      foldDepth = 'foldDepth',
+      enableAutoCache = 'enableAutoCache',
+      autoCachePlayCount = 'autoCachePlayCount',
+      autoCacheMaxDurationMin = 'autoCacheMaxDurationMin',
+      autoCacheMaxSizeGb = 'autoCacheMaxSizeGb',
+      shortVideoPlayFromStart = 'shortVideoPlayFromStart';
 }
 
 abstract final class LocalCacheKey {
@@ -268,7 +273,9 @@ abstract final class LocalCacheKey {
       blackMids = 'blackMids',
       danmakuFilterRules = 'danmakuFilterRules',
       mixinKey = 'mixinKey',
-      timeStamp = 'timeStamp';
+      timeStamp = 'timeStamp',
+      autoCachePlayCounts = 'autoCachePlayCounts',
+      autoCacheLru = 'autoCacheLru';
 }
 
 abstract final class VideoBoxKey {

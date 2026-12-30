@@ -13,6 +13,7 @@ import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
+import 'package:PiliPlus/services/auto_cache_service.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
@@ -75,6 +76,57 @@ List<SettingsModel> get playSettings => [
     leading: Icon(Icons.motion_photos_auto_outlined),
     setKey: SettingBoxKey.autoPlayEnable,
     defaultVal: false,
+  ),
+  const SwitchModel(
+    title: '短视频每次从头播放',
+    subtitle: '小于最大时长阈值的视频忽略历史进度，从开头播放',
+    leading: Icon(Icons.replay_outlined),
+    setKey: SettingBoxKey.shortVideoPlayFromStart,
+    defaultVal: true,
+  ),
+  const SwitchModel(
+    title: '自动静默缓存短视频',
+    subtitle: '播放次数达标且小于时长阈值时后台缓存音视频到本地（独立目录，不影响手动离线）',
+    leading: Icon(Icons.offline_pin_outlined),
+    setKey: SettingBoxKey.enableAutoCache,
+    defaultVal: true,
+  ),
+  getVideoFilterSelectModel(
+    title: '自动缓存触发播放次数',
+    suffix: '次',
+    key: SettingBoxKey.autoCachePlayCount,
+    values: [1, 2, 3, 5, 10],
+    defaultValue: 3,
+    isFilter: false,
+  ),
+  getVideoFilterSelectModel(
+    title: '短视频最大时长阈值',
+    suffix: '分钟',
+    key: SettingBoxKey.autoCacheMaxDurationMin,
+    values: [5, 10, 15, 20, 30],
+    defaultValue: 10,
+    isFilter: false,
+  ),
+  getVideoFilterSelectModel(
+    title: '自动缓存容量上限',
+    suffix: 'GB',
+    key: SettingBoxKey.autoCacheMaxSizeGb,
+    values: [1, 2, 3, 5, 10],
+    defaultValue: 5,
+    isFilter: false,
+    onChanged: (_) => Get.find<AutoCacheService>().enforceMaxSize(),
+  ),
+  NormalModel(
+    title: '清理自动缓存',
+    subtitle: '删除所有自动缓存的短视频（不影响手动离线缓存）',
+    leading: const Icon(Icons.cleaning_services_outlined),
+    onTap: (context, setState) async {
+      final service = Get.find<AutoCacheService>();
+      final bytes = await service.getTotalSizeBytes();
+      await service.clearAll();
+      final mb = (bytes / (1024 * 1024)).toStringAsFixed(1);
+      SmartDialog.showToast('已清理自动缓存 ($mb MB)');
+    },
   ),
   const SwitchModel(
     title: '全屏显示锁定按钮',
